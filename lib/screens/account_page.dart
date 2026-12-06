@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../constants/app_colors.dart';
-import '../services/favorites_manager.dart';
 import '../services/user_profile_manager.dart';
 import 'account/account_data_page.dart';
 import 'account/cards_page.dart';
@@ -11,6 +9,11 @@ import 'account/returns_page.dart';
 import 'account/warranties_page.dart';
 import 'account/reviews_page.dart';
 import 'account/notifications_page.dart';
+import '../services/auth_manager.dart';
+import '../services/role_manager.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../services/role_manager.dart';
+import 'admin/admin_products_page.dart';
 
 // PAGINA CONTUL MEU (DESIGN UNIC TECHSTORE LIGHT + NAVY + ORANGE)
 class AccountPage extends StatefulWidget {
@@ -38,25 +41,35 @@ class _AccountPageState extends State<AccountPage> {
 
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Completează emailul și parola!')),
+        const SnackBar(
+          content: Text('Completează emailul și parola!'),
+        ),
       );
       return;
     }
 
     setState(() => _isLoading = true);
+
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      await AuthManager.signIn(
         email: email,
         password: password,
       );
-      await FavoritesManager.loadFavorites();
-      await UserProfileManager.loadProfile();
+
       _emailController.clear();
       _passwordController.clear();
     } on FirebaseAuthException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Eroare la autentificare: ${e.message}')),
+          SnackBar(
+            content: Text('Eroare la autentificare: ${e.message}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Eroare: $e')),
         );
       }
     } finally {
@@ -71,27 +84,36 @@ class _AccountPageState extends State<AccountPage> {
     if (email.isEmpty || password.isEmpty || password.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content:
-              Text('Introdu un email valid și o parolă de minim 6 caractere!'),
+          content: Text(
+            'Introdu un email valid și o parolă de minim 6 caractere!',
+          ),
         ),
       );
       return;
     }
 
     setState(() => _isLoading = true);
+
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      await AuthManager.register(
         email: email,
         password: password,
       );
-      await FavoritesManager.loadFavorites();
-      await UserProfileManager.loadProfile();
+
       _emailController.clear();
       _passwordController.clear();
     } on FirebaseAuthException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Eroare la înregistrare: ${e.message}')),
+          SnackBar(
+            content: Text('Eroare la înregistrare: ${e.message}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Eroare: $e')),
         );
       }
     } finally {
@@ -201,7 +223,7 @@ class _AccountPageState extends State<AccountPage> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: AuthManager.authStateChanges,
       builder: (context, authSnapshot) {
         final user = authSnapshot.data;
         if (user == null) {
@@ -491,6 +513,41 @@ class _AccountPageState extends State<AccountPage> {
                     ),
                     const SizedBox(height: 22),
 
+                    if (RoleManager.isAdmin) ...[
+                      const SizedBox(height: 22),
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(
+                          'Administrare',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: kNavy,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: kBorderColor),
+                        ),
+                        child: _buildMenuTile(
+                          icon: Icons.inventory_2_outlined,
+                          title: 'Administrare produse',
+                          subtitle: 'Adaugă, modifică și șterge produse',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const AdminProductsPage(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+
                     // 4. SECTIUNEA DATE CONT, PLATI SI LIVRARE
                     const Padding(
                       padding: EdgeInsets.only(left: 4, bottom: 8),
@@ -583,9 +640,7 @@ class _AccountPageState extends State<AccountPage> {
                           ),
                         ),
                         onPressed: () async {
-                          await FirebaseAuth.instance.signOut();
-                          await FavoritesManager.loadFavorites();
-                          await UserProfileManager.loadProfile();
+                          await AuthManager.signOut();
                         },
                         icon: const Icon(Icons.logout_rounded),
                         label: const Text(
