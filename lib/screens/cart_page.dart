@@ -4,6 +4,9 @@ import '../models/cart_item.dart';
 import '../services/cart_manager.dart';
 import '../services/user_profile_manager.dart';
 import 'account/cards_page.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 
 // PAGINA COS DE CUMPARATURI & PLATA COMANDA
 class CartPage extends StatefulWidget {
@@ -32,28 +35,97 @@ class _CartPageState extends State<CartPage> {
     final String today =
         '${DateTime.now().day}.${DateTime.now().month}.${DateTime.now().year}';
 
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Trebuie să te autentifici pentru a plasa o comandă!'),
+          backgroundColor: kOrange,
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
+    // VERIFICARE ȘI SCĂDERE STOC
+    try {
+      final firestore = FirebaseFirestore.instance;
+
+      await firestore.runTransaction((transaction) async {
+        final refs = items.map(
+              (item) => firestore.collection('products').doc(item.id),
+        ).toList();
+
+        // Citim toate produsele înainte de orice modificare.
+        final snapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+
+        for (final ref in refs) {
+          snapshots.add(await transaction.get(ref));
+        }
+
+        // Verificăm stocul tuturor produselor.
+        for (int i = 0; i < items.length; i++) {
+          final data = snapshots[i].data();
+
+          if (data == null) {
+            throw Exception('Produsul ${items[i].name} nu există.');
+          }
+
+          final stock = (data['stock'] as num?)?.toInt() ?? 0;
+
+          if (stock < items[i].quantity) {
+            throw Exception(
+              'Stoc insuficient pentru ${items[i].name}. Disponibil: $stock.',
+            );
+          }
+        }
+
+        // Scădem stocul.
+        for (int i = 0; i < items.length; i++) {
+          final stock = (snapshots[i].data()!['stock'] as num).toInt();
+
+          transaction.update(refs[i], {
+            'stock': stock - items[i].quantity,
+          });
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     final newOrder = <String, dynamic>{
       'id': orderId,
+      'userId': user.uid,
+      'userEmail': user.email,
       'date': today,
+      'createdAt': FieldValue.serverTimestamp(),
       'total': finalTotal,
-      'status': 'În curs de livrare',
+      'status': 'Nouă',
       'paymentMethod': selectedCard,
       'deliveryPoint': _deliveryMethod == 'Locker'
           ? (profileData['favoriteLocker'] ?? 'Locker Electroputere Mall')
           : (profileData['address'] ?? 'Livrare prin curier la adresă'),
-      'items': items
-          .map((e) => <String, dynamic>{
-                'name': e.name,
-                'price': e.price,
-                'quantity': e.quantity,
-              })
-          .toList(),
+      'items': items.map((e) => <String, dynamic>{
+        'name': e.name,
+        'price': e.price,
+        'quantity': e.quantity,
+      }).toList(),
     };
 
-    final List<dynamic> orders =
-        List<dynamic>.from(profileData['orders'] ?? []);
-    orders.insert(0, newOrder);
-    profileData['orders'] = orders;
+    await FirebaseFirestore.instance
+        .collection('orders')
+        .doc(orderId)
+        .set(newOrder);
 
     final List<dynamic> warranties =
         List<dynamic>.from(profileData['warranties'] ?? []);
@@ -184,10 +256,45 @@ class _CartPageState extends State<CartPage> {
                                     fontWeight: FontWeight.bold, fontSize: 16),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.add_circle_outline,
-                                    color: kOrange),
-                                onPressed: () =>
-                                    CartManager.updateQuantity(item.id, 1),
+                                icon: const Icon(
+                                  Icons.add_circle_outline,
+                                  color: kOrange,
+                                ),
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+
+                                  try {
+                                    final doc = await FirebaseFirestore.instance
+                                        .collection('products')
+                                        .doc(item.id)
+                                        .get();
+
+                                    if (!mounted) return;
+
+                                    if (!doc.exists) return;
+
+                                    final stock = (doc.data()?['stock'] as num?)?.toInt() ?? 0;
+
+                                    if (item.quantity >= stock) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Ai atins limita stocului disponibil!'),
+                                        ),
+                                      );
+                                      return;
+                                    }
+
+                                    CartManager.updateQuantity(item.id, 1);
+                                  } catch (e) {
+                                    if (!mounted) return;
+
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Nu am putut verifica stocul. Încearcă din nou.'),
+                                      ),
+                                    );
+                                  }
+                                },
                               ),
                             ],
                           ),

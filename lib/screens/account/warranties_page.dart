@@ -13,7 +13,10 @@ class WarrantiesPage extends StatelessWidget {
       body: ValueListenableBuilder<Map<String, dynamic>>(
         valueListenable: UserProfileManager.profile,
         builder: (context, profile, child) {
-          final List<dynamic> warranties = profile['warranties'] ?? [];
+          final List<dynamic> warranties =
+          (profile['warranties'] ?? []).where((w) {
+            return w['status'] != 'Anulată – produs returnat';
+          }).toList();
           if (warranties.isEmpty) {
             return const Center(
               child: Padding(

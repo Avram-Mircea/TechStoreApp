@@ -3,6 +3,7 @@ import 'firebase_options.dart';
 import 'package:flutter/material.dart';
 import 'app.dart';
 export 'app.dart';
+import 'services/auth_manager.dart';
 
 typedef MyApp = TechStoreApp;
 
@@ -12,6 +13,12 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  AuthManager.initialize();
 
   runApp(const TechStoreApp());
 }

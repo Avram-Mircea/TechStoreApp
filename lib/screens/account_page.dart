@@ -12,8 +12,9 @@ import 'account/notifications_page.dart';
 import '../services/auth_manager.dart';
 import '../services/role_manager.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../services/role_manager.dart';
 import 'admin/admin_products_page.dart';
+import 'admin/admin_orders_page.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 // PAGINA CONTUL MEU (DESIGN UNIC TECHSTORE LIGHT + NAVY + ORANGE)
 class AccountPage extends StatefulWidget {
@@ -237,7 +238,6 @@ class _AccountPageState extends State<AccountPage> {
                 profileData['name'] ?? user.email ?? 'Utilizator';
             final String avatarUrl = profileData['avatarUrl'] ??
                 'https://cdn-icons-png.flaticon.com/512/4140/4140048.png';
-            final List<dynamic> orders = profileData['orders'] ?? [];
             final List<dynamic> cards = profileData['cards'] ?? [];
             final List<dynamic> warranties = profileData['warranties'] ?? [];
             final List<dynamic> notifs = profileData['notifications'] ?? [];
@@ -397,15 +397,28 @@ class _AccountPageState extends State<AccountPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: _buildQuickStatCard(
-                            icon: Icons.shopping_bag_outlined,
-                            count: '${orders.length}',
-                            label: 'Comenzi',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (context) => const OrdersPage()),
-                            ),
+                          child: StreamBuilder<QuerySnapshot>(
+                            stream: FirebaseFirestore.instance
+                                .collection('orders')
+                                .where('userId', isEqualTo: user.uid)
+                                .snapshots(),
+                            builder: (context, snapshot) {
+                              final orderCount = snapshot.hasData
+                                  ? snapshot.data!.docs.length
+                                  : 0;
+
+                              return _buildQuickStatCard(
+                                icon: Icons.shopping_bag_outlined,
+                                count: '$orderCount',
+                                label: 'Comenzi',
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const OrdersPage(),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -532,21 +545,41 @@ class _AccountPageState extends State<AccountPage> {
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: kBorderColor),
                         ),
-                        child: _buildMenuTile(
-                          icon: Icons.inventory_2_outlined,
-                          title: 'Administrare produse',
-                          subtitle: 'Adaugă, modifică și șterge produse',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => const AdminProductsPage(),
-                              ),
-                            );
-                          },
+                        child: Column(
+                          children: [
+                            _buildMenuTile(
+                              icon: Icons.inventory_2_outlined,
+                              title: 'Administrare produse',
+                              subtitle: 'Adaugă, modifică și șterge produse',
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const AdminProductsPage(),
+                                  ),
+                                );
+                              },
+                            ),
+                            const Divider(height: 1, indent: 64),
+                            _buildMenuTile(
+                              icon: Icons.shopping_bag_outlined,
+                              title: 'Comenzi',
+                              subtitle: 'Vizualizează și gestionează comenzile clienților',
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const AdminOrdersPage(),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ],
+
+                    const SizedBox(height: 24),
 
                     // 4. SECTIUNEA DATE CONT, PLATI SI LIVRARE
                     const Padding(
