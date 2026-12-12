@@ -41,6 +41,9 @@ class AdminProductsPage extends StatelessWidget {
     final description = TextEditingController(
       text: product?['description'] ?? '',
     );
+    final specifications = TextEditingController(
+      text: product?['specifications']?.toString() ?? '',
+    );
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -67,6 +70,8 @@ class AdminProductsPage extends StatelessWidget {
                   _field(delivery, 'Metodă de livrare'),
                   _field(image, 'URL imagine (opțional)'),
                   _field(description, 'Descriere', maxLines: 3),
+                  _field(specifications, 'Specificații (ex: RAM: 8 GB; Ecran: 6.1 in)',
+                      maxLines: 3),
                 ],
               ),
             ),
@@ -130,6 +135,7 @@ class AdminProductsPage extends StatelessWidget {
                   'delivery': delivery.text.trim(),
                   'imageUrl': image.text.trim(),
                   'description': description.text.trim(),
+                  'specifications': specifications.text.trim(),
                   'updatedAt': FieldValue.serverTimestamp(),
                 };
 
@@ -176,6 +182,7 @@ class AdminProductsPage extends StatelessWidget {
     delivery.dispose();
     image.dispose();
     description.dispose();
+    specifications.dispose();
   }
 
   Widget _field(

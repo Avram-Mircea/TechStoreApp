@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../constants/app_colors.dart';
+import '../models/cart_item.dart';
 import '../services/cart_manager.dart';
+import '../services/product_utils.dart';
 import '../services/favorites_manager.dart';
 import '../services/user_profile_manager.dart';
 import 'product_detail_page.dart';
@@ -47,6 +49,17 @@ class _HomePageState extends State<HomePage>
     _maxPriceController.dispose();
     _modelController.dispose();
     super.dispose();
+  }
+
+  // Căutare după nume, furnizor sau categorie (fără diferență de
+  // majuscule / diacritice).
+  bool _matchesSearch(Map<String, dynamic> data) {
+    final query = normalizeText(_searchQuery);
+    if (query.isEmpty) return true;
+
+    return <dynamic>[data['name'], data['supplier'], data['category']].any(
+      (field) => normalizeText((field ?? '').toString()).contains(query),
+    );
   }
 
   @override
@@ -328,10 +341,21 @@ class _HomePageState extends State<HomePage>
                   final supplier = (data['supplier'] ?? '').toString();
                   final delivery = (data['delivery'] ?? '').toString();
 
-                  final price =
-                      double.tryParse((data['price'] ?? 0).toString()) ?? 0;
+                  final price = parseDouble(data['price']);
+                  final stock = parseInt(data['stock']);
 
-                  final stock = data['stock'] ?? 0;
+                  // Căutarea și categoria aleasă din pagina Categorii
+                  // restrâng mereu lista (ȘI), indiferent de operatorul ales
+                  // pentru filtrele din formular.
+                  if (!_matchesSearch(data)) return false;
+
+                  if (widget.initialCategory != null &&
+                      !categoryMatches(
+                        data['category'],
+                        widget.initialCategory!,
+                      )) {
+                    return false;
+                  }
 
                   final conditions = <bool>[];
 
@@ -361,13 +385,6 @@ class _HomePageState extends State<HomePage>
                     conditions.add(stock > 0);
                   } else if (_stockFilter == 'Epuizat') {
                     conditions.add(stock <= 0);
-                  }
-
-                  if (widget.initialCategory != null) {
-                    conditions.add(
-                      (data['category'] ?? '').toString() ==
-                          widget.initialCategory,
-                    );
                   }
 
                   if (conditions.isEmpty) return true;
@@ -629,9 +646,7 @@ class _HomePageState extends State<HomePage>
                           final data = doc.data() as Map<String, dynamic>;
 
 
-                          final int stock = int.tryParse(
-                            (data['stock'] ?? 0).toString(),
-                          ) ?? 0;
+                          final int stock = parseInt(data['stock']);
 
                           return Container(
                             decoration: BoxDecoration(
@@ -717,37 +732,67 @@ class _HomePageState extends State<HomePage>
                                         ],
                                       ),
                                       const SizedBox(height: 8),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: ElevatedButton.icon(
-                                          onPressed: stock > 0
-                                              ? () {
-                                            CartManager.addProduct(doc.id, data);
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  '${data['name']} a fost adăugat în coș!',
-                                                ),
-                                                backgroundColor: kNavy,
+                                      ValueListenableBuilder<List<CartItem>>(
+                                        valueListenable: CartManager.items,
+                                        builder: (context, cartItems, child) {
+                                          // Cât din stoc a fost deja pus în coș.
+                                          final int inCart =
+                                              CartManager.quantityInCart(doc.id);
+                                          final bool limitReached =
+                                              inCart >= stock;
+
+                                          return SizedBox(
+                                            width: double.infinity,
+                                            child: ElevatedButton.icon(
+                                              onPressed:
+                                                  stock > 0 && !limitReached
+                                                      ? () {
+                                                          final bool added =
+                                                              CartManager
+                                                                  .addProduct(
+                                                            doc.id,
+                                                            data,
+                                                          );
+                                                          ScaffoldMessenger.of(
+                                                                  context)
+                                                              .showSnackBar(
+                                                            SnackBar(
+                                                              content: Text(
+                                                                added
+                                                                    ? '${data['name']} a fost adăugat în coș!'
+                                                                    : 'Ai atins limita stocului disponibil!',
+                                                              ),
+                                                              backgroundColor:
+                                                                  added
+                                                                      ? kNavy
+                                                                      : kOrange,
+                                                            ),
+                                                          );
+                                                        }
+                                                      : null,
+                                              icon: const Icon(
+                                                Icons.shopping_cart_outlined,
+                                                size: 16,
                                               ),
-                                            );
-                                          }
-                                              : null,
-                                          icon: const Icon(
-                                            Icons.shopping_cart_outlined,
-                                            size: 16,
-                                          ),
-                                          label: const Text(
-                                            'Adaugă în coș',
-                                            style: TextStyle(fontSize: 12),
-                                          ),
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: kNavy,
-                                            foregroundColor: Colors.white,
-                                            disabledBackgroundColor: Colors.grey.shade300,
-                                            padding: const EdgeInsets.symmetric(vertical: 9),
-                                          ),
-                                        ),
+                                              label: Text(
+                                                limitReached && stock > 0
+                                                    ? 'Stoc maxim în coș'
+                                                    : 'Adaugă în coș',
+                                                style: const TextStyle(
+                                                    fontSize: 12),
+                                              ),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: kNavy,
+                                                foregroundColor: Colors.white,
+                                                disabledBackgroundColor:
+                                                    Colors.grey.shade300,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        vertical: 9),
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       ),
                                       const SizedBox(height: 10),
                                     ],

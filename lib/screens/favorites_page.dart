@@ -78,12 +78,16 @@ class FavoritesPage extends StatelessWidget {
                             icon: const Icon(Icons.add_shopping_cart_rounded,
                                 color: kNavy),
                             onPressed: () {
-                              CartManager.addProduct(doc.id, product);
+                              final bool added =
+                                  CartManager.addProduct(doc.id, product);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  backgroundColor: kNavy,
+                                  backgroundColor: added ? kNavy : kOrange,
                                   content: Text(
-                                      '${product['name']} adăugat în coș!'),
+                                    added
+                                        ? '${product['name']} adăugat în coș!'
+                                        : 'Stoc insuficient pentru ${product['name']}.',
+                                  ),
                                 ),
                               );
                             },

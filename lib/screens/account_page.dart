@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../constants/app_colors.dart';
 import '../services/user_profile_manager.dart';
 import 'account/account_data_page.dart';
@@ -11,6 +13,7 @@ import 'account/reviews_page.dart';
 import 'account/notifications_page.dart';
 import '../services/auth_manager.dart';
 import '../services/role_manager.dart';
+import '../services/avatar_utils.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'admin/admin_products_page.dart';
 import 'admin/admin_orders_page.dart';
@@ -122,6 +125,38 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  // Poza aleasă din galerie sau făcută cu camera este redimensionată la
+  // maximum 300 x 300 px, comprimată și salvată ca text Base64 direct în
+  // documentul utilizatorului din Cloud Firestore (fără Firebase Storage).
+  Future<void> _pickAvatarFromDevice(
+    BuildContext sheetContext,
+    ImageSource source,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final XFile? picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 300,
+        maxHeight: 300,
+        imageQuality: 70,
+      );
+      if (picked == null) return;
+
+      final bytes = await picked.readAsBytes();
+      final updated =
+          Map<String, dynamic>.from(UserProfileManager.profile.value);
+      updated['avatarUrl'] = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      await UserProfileManager.saveProfile(updated);
+
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Nu am putut încărca poza: $e')),
+      );
+    }
+  }
+
   void _showAvatarPickerDialog(Map<String, dynamic> profileData) {
     final List<String> presetAvatars = [
       'https://cdn-icons-png.flaticon.com/512/4140/4140048.png',
@@ -130,8 +165,10 @@ class _AccountPageState extends State<AccountPage> {
       'https://cdn-icons-png.flaticon.com/512/4140/4140061.png',
       'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
     ];
-    final urlCtrl =
-        TextEditingController(text: profileData['avatarUrl'] ?? '');
+    final String currentAvatar = (profileData['avatarUrl'] ?? '').toString();
+    final urlCtrl = TextEditingController(
+      text: isDataImage(currentAvatar) ? '' : currentAvatar,
+    );
 
     showModalBottomSheet(
       context: context,
@@ -182,6 +219,28 @@ class _AccountPageState extends State<AccountPage> {
                   );
                 },
               ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        _pickAvatarFromDevice(ctx, ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Din galerie'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        _pickAvatarFromDevice(ctx, ImageSource.camera),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Cu camera'),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             TextField(
@@ -310,7 +369,7 @@ class _AccountPageState extends State<AccountPage> {
                                   child: CircleAvatar(
                                     radius: 36,
                                     backgroundColor: Colors.white24,
-                                    backgroundImage: NetworkImage(avatarUrl),
+                                    backgroundImage: avatarImageProvider(avatarUrl),
                                   ),
                                 ),
                                 Container(

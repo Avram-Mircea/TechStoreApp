@@ -3,6 +3,8 @@ import '../constants/app_colors.dart';
 import '../models/cart_item.dart';
 import '../services/cart_manager.dart';
 import '../services/user_profile_manager.dart';
+import '../services/product_utils.dart';
+import '../services/pricing_service.dart';
 import 'account/cards_page.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -16,8 +18,99 @@ class CartPage extends StatefulWidget {
   State<CartPage> createState() => _CartPageState();
 }
 
+// Sumarul comenzii: produse + cost livrare - reducere (cod bonus).
+class _OrderTotals {
+  final double subtotal;
+  final double deliveryCost;
+  final double discount;
+  final double total;
+  final String promoCode;
+
+  const _OrderTotals({
+    required this.subtotal,
+    required this.deliveryCost,
+    required this.discount,
+    required this.total,
+    required this.promoCode,
+  });
+}
+
 class _CartPageState extends State<CartPage> {
   String _deliveryMethod = 'Locker';
+
+  final TextEditingController _promoController = TextEditingController();
+  String _appliedPromo = '';
+  String? _promoError;
+
+  @override
+  void dispose() {
+    _promoController.dispose();
+    super.dispose();
+  }
+
+  String _lei(double value) => '${value.toStringAsFixed(2)} lei';
+
+  // În profil locker-ul și adresa sunt inițial șiruri goale (nu null),
+  // deci folosim valorile implicite când câmpul este gol.
+  String _lockerOf(Map<String, dynamic> profile) {
+    final text = (profile['favoriteLocker'] ?? '').toString().trim();
+    return text.isNotEmpty ? text : 'Locker Electroputere Mall Craiova';
+  }
+
+  String _addressOf(Map<String, dynamic> profile) {
+    final text = (profile['address'] ?? '').toString().trim();
+    return text.isNotEmpty ? text : 'Bulevardul Decebal nr. 107';
+  }
+
+  _OrderTotals _computeTotals() {
+    final double subtotal = CartManager.total;
+    final PromoResult? checked = _appliedPromo.isEmpty
+        ? null
+        : PricingService.applyPromo(_appliedPromo, subtotal);
+    // Codul se aplică doar dacă este valid pentru valoarea curentă a coșului.
+    final PromoResult? promo =
+        (checked != null && checked.isValid) ? checked : null;
+
+    final double baseDelivery =
+        PricingService.deliveryFee(_deliveryMethod, subtotal);
+    final double deliveryCost =
+        (promo != null && promo.freeDelivery) ? 0 : baseDelivery;
+    final double discount = promo != null ? promo.discount : 0;
+
+    double total = subtotal - discount + deliveryCost;
+    if (total < 0) total = 0;
+
+    return _OrderTotals(
+      subtotal: subtotal,
+      deliveryCost: deliveryCost,
+      discount: discount,
+      total: total,
+      promoCode: promo != null ? promo.code : '',
+    );
+  }
+
+  void _applyPromo() {
+    final code = _promoController.text.trim();
+    if (code.isEmpty) return;
+
+    final result = PricingService.applyPromo(code, CartManager.total);
+    setState(() {
+      if (result.isValid) {
+        _appliedPromo = result.code;
+        _promoError = null;
+        _promoController.clear();
+      } else {
+        _promoError = result.error;
+      }
+    });
+  }
+
+  void _removePromo() {
+    setState(() {
+      _appliedPromo = '';
+      _promoError = null;
+    });
+  }
 
   Future<void> _checkout() async {
     final items = CartManager.items.value;
@@ -29,7 +122,8 @@ class _CartPageState extends State<CartPage> {
     final String selectedCard =
         cards.isNotEmpty ? cards.first['number'] : 'Plata cu cardul';
 
-    final double finalTotal = CartManager.total;
+    final _OrderTotals totals = _computeTotals();
+    final double finalTotal = totals.total;
     final String orderId =
         'TS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
     final String today =
@@ -73,7 +167,7 @@ class _CartPageState extends State<CartPage> {
             throw Exception('Produsul ${items[i].name} nu există.');
           }
 
-          final stock = (data['stock'] as num?)?.toInt() ?? 0;
+          final stock = parseInt(data['stock']);
 
           if (stock < items[i].quantity) {
             throw Exception(
@@ -84,7 +178,7 @@ class _CartPageState extends State<CartPage> {
 
         // Scădem stocul.
         for (int i = 0; i < items.length; i++) {
-          final stock = (snapshots[i].data()!['stock'] as num).toInt();
+          final stock = parseInt(snapshots[i].data()!['stock']);
 
           transaction.update(refs[i], {
             'stock': stock - items[i].quantity,
@@ -109,12 +203,16 @@ class _CartPageState extends State<CartPage> {
       'userEmail': user.email,
       'date': today,
       'createdAt': FieldValue.serverTimestamp(),
+      'subtotal': totals.subtotal,
+      'deliveryCost': totals.deliveryCost,
+      'discount': totals.discount,
+      'promoCode': totals.promoCode,
       'total': finalTotal,
       'status': 'Nouă',
       'paymentMethod': selectedCard,
       'deliveryPoint': _deliveryMethod == 'Locker'
-          ? (profileData['favoriteLocker'] ?? 'Locker Electroputere Mall')
-          : (profileData['address'] ?? 'Livrare prin curier la adresă'),
+          ? _lockerOf(profileData)
+          : _addressOf(profileData),
       'items': items.map((e) => <String, dynamic>{
         'name': e.name,
         'price': e.price,
@@ -148,6 +246,13 @@ class _CartPageState extends State<CartPage> {
     );
 
     CartManager.clear();
+
+    if (mounted) {
+      setState(() {
+        _appliedPromo = '';
+        _promoError = null;
+      });
+    }
 
     if (mounted) {
       showDialog(
@@ -208,7 +313,8 @@ class _CartPageState extends State<CartPage> {
             );
           }
 
-          final total = CartManager.total;
+          final totals = _computeTotals();
+          final total = totals.total;
 
           return Column(
             children: [
@@ -273,7 +379,7 @@ class _CartPageState extends State<CartPage> {
 
                                     if (!doc.exists) return;
 
-                                    final stock = (doc.data()?['stock'] as num?)?.toInt() ?? 0;
+                                    final stock = parseInt(doc.data()?['stock']);
 
                                     if (item.quantity >= stock) {
                                       messenger.showSnackBar(
@@ -305,10 +411,8 @@ class _CartPageState extends State<CartPage> {
                     ValueListenableBuilder<Map<String, dynamic>>(
                       valueListenable: UserProfileManager.profile,
                       builder: (context, profile, innerChild) {
-                        final locker = profile['favoriteLocker'] ??
-                            'Locker Electroputere Mall Craiova';
-                        final address =
-                            profile['address'] ?? 'Bulevardul Decebal nr. 107';
+                        final locker = _lockerOf(profile);
+                        final address = _addressOf(profile);
                         final List<dynamic> cards = profile['cards'] ?? [];
                         final cardText = cards.isNotEmpty
                             ? '${cards.first['type']} (${cards.first['number']})'
@@ -329,6 +433,8 @@ class _CartPageState extends State<CartPage> {
                               selected: _deliveryMethod == 'Locker',
                               title: 'Ridicare din Punct de Livrare Favorit',
                               subtitle: locker,
+                              priceLabel: PricingService.feeLabel(
+                                  'Locker', totals.subtotal),
                               icon: Icons.inventory_2_outlined,
                               onTap: () =>
                                   setState(() => _deliveryMethod = 'Locker'),
@@ -338,6 +444,8 @@ class _CartPageState extends State<CartPage> {
                               selected: _deliveryMethod == 'Curier',
                               title: 'Livrare prin Curier la Adresă',
                               subtitle: address,
+                              priceLabel: PricingService.feeLabel(
+                                  'Curier', totals.subtotal),
                               icon: Icons.local_shipping_outlined,
                               onTap: () =>
                                   setState(() => _deliveryMethod = 'Curier'),
@@ -374,6 +482,10 @@ class _CartPageState extends State<CartPage> {
                         );
                       },
                     ),
+                    const SizedBox(height: 16),
+                    _buildPromoBox(totals),
+                    const SizedBox(height: 16),
+                    _buildSummary(totals),
                   ],
                 ),
               ),
@@ -428,12 +540,177 @@ class _CartPageState extends State<CartPage> {
     );
   }
 
+  // CODUL BONUS
+  Widget _buildPromoBox(_OrderTotals totals) {
+    final bool applied = totals.promoCode.isNotEmpty;
+    // Codul aplicat anterior nu mai este valabil (ex.: s-a scăzut valoarea coșului).
+    final PromoResult? stale = _appliedPromo.isNotEmpty && !applied
+        ? PricingService.applyPromo(_appliedPromo, totals.subtotal)
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kBorderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Cod bonus',
+            style: TextStyle(
+                fontWeight: FontWeight.bold, fontSize: 16, color: kNavy),
+          ),
+          const SizedBox(height: 8),
+          if (applied)
+            Row(
+              children: [
+                const Icon(Icons.local_offer_rounded,
+                    color: Colors.green, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Cod ${totals.promoCode} aplicat',
+                    style: const TextStyle(
+                      color: Colors.green,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _removePromo,
+                  child: const Text('Elimină'),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _promoController,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: 'Introdu codul bonus',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _applyPromo(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kNavy,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _applyPromo,
+                  child: const Text('Aplică'),
+                ),
+              ],
+            ),
+          if (_promoError != null && !applied) ...[
+            const SizedBox(height: 6),
+            Text(
+              _promoError!,
+              style: const TextStyle(color: Colors.red, fontSize: 12.5),
+            ),
+          ],
+          if (stale != null && !stale.isValid) ...[
+            const SizedBox(height: 6),
+            Text(
+              stale.error ?? '',
+              style: const TextStyle(color: Colors.red, fontSize: 12.5),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // SUMARUL COMENZII
+  Widget _buildSummary(_OrderTotals totals) {
+    Widget line(String label, String value, {Color? color, bool bold = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: color ?? Colors.blueGrey,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                color: color ?? kNavy,
+                fontWeight: bold ? FontWeight.w900 : FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kBorderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Sumar comandă',
+            style: TextStyle(
+                fontWeight: FontWeight.bold, fontSize: 16, color: kNavy),
+          ),
+          const SizedBox(height: 8),
+          ...CartManager.items.value.map(
+            (item) => line(
+              '${item.quantity} x ${item.name}',
+              _lei(item.price * item.quantity),
+            ),
+          ),
+          const Divider(height: 18),
+          line('Valoare produse', _lei(totals.subtotal)),
+          line(
+            'Cost livrare',
+            totals.deliveryCost == 0 ? 'Gratuit' : _lei(totals.deliveryCost),
+          ),
+          if (totals.discount > 0)
+            line(
+              'Reducere (${totals.promoCode})',
+              '- ${_lei(totals.discount)}',
+              color: Colors.green,
+            ),
+          const Divider(height: 18),
+          line('Total de plată', _lei(totals.total), bold: true),
+          const SizedBox(height: 4),
+          Text(
+            'Livrare gratuită pentru comenzi de minim '
+            '${PricingService.freeDeliveryThreshold.toStringAsFixed(0)} lei.',
+            style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSelectOption({
     required bool selected,
     required String title,
     required String subtitle,
     required IconData icon,
     required VoidCallback onTap,
+    String? priceLabel,
   }) {
     return InkWell(
       onTap: onTap,
@@ -472,6 +749,17 @@ class _CartPageState extends State<CartPage> {
                 ],
               ),
             ),
+            if (priceLabel != null) ...[
+              Text(
+                priceLabel,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: priceLabel == 'Gratuit' ? Colors.green : kNavy,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
             Icon(
               selected
                   ? Icons.radio_button_checked_rounded
