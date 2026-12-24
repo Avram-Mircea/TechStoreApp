@@ -31,6 +31,14 @@ class _HomePageState extends State<HomePage>
   final TextEditingController _maxPriceController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
 
+  bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   // FILTRE PRODUSE
   String _minPrice = '';
   String _maxPrice = '';
@@ -41,6 +49,9 @@ class _HomePageState extends State<HomePage>
 
   String _stockFilter = 'Toate';
   String _filterOperator = 'ȘI';
+
+  List<String> _suppliers = [];
+  List<String> _deliveries = [];
 
   @override
   void dispose() {
@@ -318,6 +329,200 @@ class _HomePageState extends State<HomePage>
             ),
             const SizedBox(height: 14),
 
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kBorderColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Filtrare produse',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: kNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  const Text('Interval de preț (lei)'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _minPriceController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            hintText: 'Preț minim',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (value) {
+                            _minPrice = value;
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _maxPriceController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            hintText: 'Preț maxim',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (value) {
+                            _maxPrice = value;
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  const Text('Model produs'),
+                  TextField(
+                    controller: _modelController,
+                    decoration: const InputDecoration(
+                      hintText: 'Ex: Samsung, ASUS, Apple...',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (value) {
+                      _modelFilter = value.trim();
+                      setState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  const Text('Furnizor'),
+                  DropdownButtonFormField<String?>(
+                    value: _selectedSupplier,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Toți furnizorii'),
+                      ),
+                      ..._suppliers.map(
+                            (s) => DropdownMenuItem<String?>(
+                          value: s,
+                          child: Text(s),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => _selectedSupplier = value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  const Text('Modalitate de livrare'),
+                  DropdownButtonFormField<String?>(
+                    value: _selectedDelivery,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Toate modalitățile'),
+                      ),
+                      ..._deliveries.map(
+                            (s) => DropdownMenuItem<String?>(
+                          value: s,
+                          child: Text(s),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => _selectedDelivery = value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  const Text('Disponibilitate stoc'),
+                  DropdownButtonFormField<String>(
+                    value: _stockFilter,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'Toate',
+                        child: Text('Toate produsele'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'În stoc',
+                        child: Text('Doar în stoc'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'Epuizat',
+                        child: Text('Stoc epuizat'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _stockFilter = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 14),
+
+                  const Text('Operator între criteriile de filtrare'),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 'ȘI',
+                        label: Text('ȘI (AND)'),
+                      ),
+                      ButtonSegment(
+                        value: 'SAU',
+                        label: Text('SAU (OR)'),
+                      ),
+                    ],
+                    selected: {_filterOperator},
+                    onSelectionChanged: (value) {
+                      setState(() {
+                        _filterOperator = value.first;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _minPrice = '';
+                          _maxPrice = '';
+                          _modelFilter = '';
+
+                          _minPriceController.clear();
+                          _maxPriceController.clear();
+                          _modelController.clear();
+
+                          _selectedSupplier = null;
+                          _selectedDelivery = null;
+                          _stockFilter = 'Toate';
+                          _filterOperator = 'ȘI';
+                        });
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Resetează filtrele'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
             // FILTRARE PRODUSE
             StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
@@ -333,6 +538,30 @@ class _HomePageState extends State<HomePage>
                 }
 
                 final allDocs = snapshot.data!.docs;
+
+                final newSuppliers = allDocs
+                    .map((doc) => (doc.data() as Map<String, dynamic>)['supplier']?.toString() ?? '')
+                    .where((s) => s.isNotEmpty)
+                    .toSet()
+                    .toList()
+                  ..sort();
+
+                final newDeliveries = allDocs
+                    .map((doc) => (doc.data() as Map<String, dynamic>)['delivery']?.toString() ?? '')
+                    .where((s) => s.isNotEmpty)
+                    .toSet()
+                    .toList()
+                  ..sort();
+
+                if (!_listEquals(_suppliers, newSuppliers) || !_listEquals(_deliveries, newDeliveries)) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    setState(() {
+                      _suppliers = newSuppliers;
+                      _deliveries = newDeliveries;
+                    });
+                  });
+                }
 
                 final filteredDocs = allDocs.where((doc) {
                   final data = doc.data() as Map<String, dynamic>;
@@ -397,226 +626,6 @@ class _HomePageState extends State<HomePage>
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: kBorderColor),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Filtrare produse',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: kNavy,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          const Text('Interval de preț (lei)'),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _minPriceController,
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Preț minim',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  onChanged: (value) {
-                                    _minPrice = value;
-                                    setState(() {});
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _maxPriceController,
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Preț maxim',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  onChanged: (value) {
-                                    _maxPrice = value;
-                                    setState(() {});
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-
-                          const Text('Model produs'),
-                          TextField(
-                            controller: _modelController,
-                            decoration: const InputDecoration(
-                              hintText: 'Ex: Samsung, ASUS, Apple...',
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: (value) {
-                              _modelFilter = value.trim();
-                              setState(() {});
-                            },
-                          ),
-                          const SizedBox(height: 12),
-
-                          const Text('Furnizor'),
-                          DropdownButtonFormField<String?>(
-                            value: _selectedSupplier,
-                            decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
-                            ),
-                            items: [
-                              const DropdownMenuItem<String?>(
-                                value: null,
-                                child: Text('Toți furnizorii'),
-                              ),
-                              ...allDocs
-                                  .map(
-                                    (doc) =>
-                                        (doc.data()
-                                                as Map<
-                                                  String,
-                                                  dynamic
-                                                >)['supplier']
-                                            ?.toString() ??
-                                        '',
-                                  )
-                                  .where((s) => s.isNotEmpty)
-                                  .toSet()
-                                  .map(
-                                    (s) => DropdownMenuItem<String?>(
-                                      value: s,
-                                      child: Text(s),
-                                    ),
-                                  ),
-                            ],
-                            onChanged: (value) {
-                              setState(() => _selectedSupplier = value);
-                            },
-                          ),
-                          const SizedBox(height: 12),
-
-                          const Text('Modalitate de livrare'),
-                          DropdownButtonFormField<String?>(
-                            value: _selectedDelivery,
-                            decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
-                            ),
-                            items: [
-                              const DropdownMenuItem<String?>(
-                                value: null,
-                                child: Text('Toate modalitățile'),
-                              ),
-                              ...allDocs
-                                  .map(
-                                    (doc) =>
-                                        (doc.data()
-                                                as Map<
-                                                  String,
-                                                  dynamic
-                                                >)['delivery']
-                                            ?.toString() ??
-                                        '',
-                                  )
-                                  .where((s) => s.isNotEmpty)
-                                  .toSet()
-                                  .map(
-                                    (s) => DropdownMenuItem<String?>(
-                                      value: s,
-                                      child: Text(s),
-                                    ),
-                                  ),
-                            ],
-                            onChanged: (value) {
-                              setState(() => _selectedDelivery = value);
-                            },
-                          ),
-                          const SizedBox(height: 12),
-
-                          const Text('Disponibilitate stoc'),
-                          DropdownButtonFormField<String>(
-                            value: _stockFilter,
-                            decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'Toate',
-                                child: Text('Toate produsele'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'În stoc',
-                                child: Text('Doar în stoc'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Epuizat',
-                                child: Text('Stoc epuizat'),
-                              ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => _stockFilter = value);
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 14),
-
-                          const Text('Operator între criteriile de filtrare'),
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(
-                                value: 'ȘI',
-                                label: Text('ȘI (AND)'),
-                              ),
-                              ButtonSegment(
-                                value: 'SAU',
-                                label: Text('SAU (OR)'),
-                              ),
-                            ],
-                            selected: {_filterOperator},
-                            onSelectionChanged: (value) {
-                              setState(() {
-                                _filterOperator = value.first;
-                              });
-                            },
-                          ),
-                          const SizedBox(height: 12),
-
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                setState(() {
-                                  _minPrice = '';
-                                  _maxPrice = '';
-                                  _modelFilter = '';
-
-                                  _minPriceController.clear();
-                                  _maxPriceController.clear();
-                                  _modelController.clear();
-
-                                  _selectedSupplier = null;
-                                  _selectedDelivery = null;
-                                  _stockFilter = 'Toate';
-                                  _filterOperator = 'ȘI';
-                                });
-                              },
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Resetează filtrele'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
                     const SizedBox(height: 20),
 
                     if (filteredDocs.isEmpty)
@@ -658,33 +667,67 @@ class _HomePageState extends State<HomePage>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Expanded(
-                                  child: GestureDetector(
-                                    onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => ProductDetailPage(
-                                            productId: doc.id,
-                                            product: data,
+                                  child: Stack(
+                                    children: [
+                                      Positioned.fill(
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) => ProductDetailPage(
+                                                  productId: doc.id,
+                                                  product: data,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(10),
+                                            child: Image.network(
+                                              data['imageUrl'] ?? '',
+                                              width: double.infinity,
+                                              fit: BoxFit.contain,
+                                              errorBuilder: (context, error, stackTrace) {
+                                                return const Icon(
+                                                  Icons.devices_other_rounded,
+                                                  size: 55,
+                                                  color: kNavy,
+                                                );
+                                              },
+                                            ),
                                           ),
                                         ),
-                                      );
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Image.network(
-                                        data['imageUrl'] ?? '',
-                                        width: double.infinity,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (context, error, stackTrace) {
-                                          return const Icon(
-                                            Icons.devices_other_rounded,
-                                            size: 55,
-                                            color: kNavy,
-                                          );
-                                        },
                                       ),
-                                    ),
+                                      Positioned(
+                                        right: 6,
+                                        top: 6,
+                                        child: ValueListenableBuilder<Set<String>>(
+                                          valueListenable: FavoritesManager.favorites,
+                                          builder: (context, favorites, child) {
+                                            final isFavorite = favorites.contains(doc.id);
+                                            return InkWell(
+                                              onTap: () => FavoritesManager.toggle(doc.id),
+                                              borderRadius: BorderRadius.circular(20),
+                                              child: Container(
+                                                padding: const EdgeInsets.all(6),
+                                                decoration: BoxDecoration(
+                                                  color: isFavorite ? kOrangeSoft : kBgLight,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: Icon(
+                                                  isFavorite
+                                                      ? Icons.favorite_rounded
+                                                      : Icons.favorite_border_rounded,
+                                                  color: kOrange,
+                                                  size: 19,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 Padding(
