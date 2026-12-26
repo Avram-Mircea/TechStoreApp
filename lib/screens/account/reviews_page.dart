@@ -125,7 +125,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
   Future<void> _chooseProductAndReview() async {
     final messenger = ScaffoldMessenger.of(context);
 
-    QuerySnapshot<Map<String, dynamic>> snapshot;
+    final dynamic snapshot;
     try {
       snapshot = await FirebaseFirestore.instance.collection('products').get();
     } catch (e) {
@@ -137,7 +137,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
 
     if (!mounted) return;
 
-    final docs = snapshot.docs;
+    final List<dynamic> docs = snapshot.docs as List<dynamic>;
     if (docs.isEmpty) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Nu există produse în catalog.')),
@@ -145,79 +145,144 @@ class _ReviewsPageState extends State<ReviewsPage> {
       return;
     }
 
-    final selected =
-        await showDialog<QueryDocumentSnapshot<Map<String, dynamic>>>(
+    final selected = await showDialog<dynamic>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Alege produsul'),
-        children: docs
-            .map(
-              (doc) => SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, doc),
-                child: Text(
-                  (doc.data()['name'] ?? 'Produs TechStore').toString(),
-                ),
-              ),
-            )
-            .toList(),
+        children: docs.map((doc) {
+          final Map<String, dynamic> data =
+              (doc.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
+          return SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, doc),
+            child: Text((data['name'] ?? 'Produs TechStore').toString()),
+          );
+        }).toList(),
       ),
     );
 
     if (selected == null || !mounted) return;
 
+    final Map<String, dynamic> selectedData =
+        (selected.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
+
     await showAddReviewDialog(
       context,
-      productId: selected.id,
-      productName: (selected.data()['name'] ?? 'Produs TechStore').toString(),
+      productId: selected.id.toString(),
+      productName: (selectedData['name'] ?? 'Produs TechStore').toString(),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Review-urile mele')),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: kOrange,
-        foregroundColor: Colors.white,
-        onPressed: _chooseProductAndReview,
-        icon: const Icon(Icons.rate_review_outlined),
-        label: const Text('Adaugă review'),
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Review-uri'),
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Toate'),
+              Tab(text: 'Ale mele'),
+            ],
+          ),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: kOrange,
+          foregroundColor: Colors.white,
+          onPressed: _chooseProductAndReview,
+          icon: const Icon(Icons.rate_review_outlined),
+          label: const Text('Adaugă review'),
+        ),
+        body: TabBarView(
+          children: [
+            const _ReviewsList(onlyMine: false, currentUid: null),
+            _ReviewsList(onlyMine: true, currentUid: currentUid),
+          ],
+        ),
       ),
-      body: ValueListenableBuilder<Map<String, dynamic>>(
-        valueListenable: UserProfileManager.profile,
-        builder: (context, profile, child) {
-          final List<dynamic> reviews = profile['reviews'] ?? [];
-          if (reviews.isEmpty) {
-            return const Center(
-                child: Text('Nu ai adăugat niciun review încă.'));
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: reviews.length,
-            itemBuilder: (context, index) {
-              final rev = reviews[index] as Map<String, dynamic>;
-              final int stars = (rev['stars'] ?? 5) as int;
-              return Card(
-                color: Colors.white,
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  title: Text(rev['product'] ?? '',
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(rev['comment'] ?? ''),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(
-                      stars,
-                      (i) => const Icon(Icons.star_rounded,
-                          color: kOrange, size: 18),
+    );
+  }
+}
+class _ReviewsList extends StatelessWidget {
+  final bool onlyMine;
+  final String? currentUid;
+
+  const _ReviewsList({
+    required this.onlyMine,
+    required this.currentUid,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (onlyMine && currentUid == null) {
+      return const Center(
+        child: Text('Autentifică-te pentru a vedea review-urile tale.'),
+      );
+    }
+
+    return StreamBuilder<QuerySnapshot>(
+      stream: ReviewService.watchAllPublic(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('Eroare: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final docs = snapshot.data!.docs.where((doc) {
+          if (!onlyMine) return true;
+          final data =
+              (doc.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
+          return data['userId'] == currentUid;
+        }).toList();
+
+        if (docs.isEmpty) {
+          return Center(
+            child: Text(
+              onlyMine
+                  ? 'Nu ai adăugat niciun review încă.'
+                  : 'Nu există review-uri încă.',
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final data = (docs[index].data() as Map<String, dynamic>?) ??
+                <String, dynamic>{};
+            final int stars = ((data['stars'] ?? 5) as num).toInt().clamp(1, 5);
+            return Card(
+              color: Colors.white,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: ListTile(
+                title: Text(
+                  (data['productName'] ?? 'Produs TechStore').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  '${data['author'] ?? 'Client'}: ${data['comment'] ?? ''}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(
+                    stars,
+                        (_) => const Icon(
+                      Icons.star_rounded,
+                      color: kOrange,
+                      size: 18,
                     ),
                   ),
                 ),
-              );
-            },
-          );
-        },
-      ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

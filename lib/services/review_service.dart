@@ -22,6 +22,13 @@ class ReviewService {
         .snapshots();
   }
 
+  static Stream<QuerySnapshot> watchAllPublic() {
+    return FirebaseFirestore.instance
+        .collectionGroup('reviews')
+        .orderBy('createdAt', descending: true)
+        .snapshots();
+  }
+
   static Future<void> submit({
     required String productId,
     required String productName,
