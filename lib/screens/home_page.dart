@@ -401,6 +401,7 @@ class _HomePageState extends State<HomePage>
 
                   const Text('Furnizor'),
                   DropdownButtonFormField<String?>(
+                    // ignore: deprecated_member_use
                     value: _selectedSupplier,
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
@@ -425,6 +426,7 @@ class _HomePageState extends State<HomePage>
 
                   const Text('Modalitate de livrare'),
                   DropdownButtonFormField<String?>(
+                    // ignore: deprecated_member_use
                     value: _selectedDelivery,
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
@@ -449,6 +451,7 @@ class _HomePageState extends State<HomePage>
 
                   const Text('Disponibilitate stoc'),
                   DropdownButtonFormField<String>(
+                    // ignore: deprecated_member_use
                     value: _stockFilter,
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),

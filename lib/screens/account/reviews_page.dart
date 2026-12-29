@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../constants/app_colors.dart';
 import '../../services/review_service.dart';
-import '../../services/user_profile_manager.dart';
 
 /// Dialogul de adăugare a unui review pentru un produs.
 /// Review-ul se salvează în sub-colecția publică products/{id}/reviews,
@@ -237,7 +236,18 @@ class _ReviewsList extends StatelessWidget {
           final data =
               (doc.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
           return data['userId'] == currentUid;
-        }).toList();
+        }).toList()
+          ..sort((a, b) {
+            final dataA =
+                (a.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
+            final dataB =
+                (b.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
+            final tsA = dataA['createdAt'];
+            final tsB = dataB['createdAt'];
+            final millisA = tsA is Timestamp ? tsA.millisecondsSinceEpoch : 0;
+            final millisB = tsB is Timestamp ? tsB.millisecondsSinceEpoch : 0;
+            return millisB.compareTo(millisA);
+          });
 
         if (docs.isEmpty) {
           return Center(

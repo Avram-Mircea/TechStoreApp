@@ -254,6 +254,7 @@ class AdminOrdersPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
+                        // ignore: deprecated_member_use
                         value: statuses.contains(status)
                             ? status
                             : 'Nouă',
@@ -296,6 +297,7 @@ class AdminOrdersPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         DropdownButtonFormField<String>(
+                          // ignore: deprecated_member_use
                           value: [
                             'Solicitare de retur',
                             'Aprobat',

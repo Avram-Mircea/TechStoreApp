@@ -300,7 +300,7 @@ class AdminProductsPage extends StatelessWidget {
                       : Image.network(
                     imageUrl,
                     width: 55,
-                    errorBuilder: (_, __, ___) =>
+                    errorBuilder: (_, _, _) =>
                     const Icon(Icons.devices, size: 35),
                   ),
                   title: Text(data['name'] ?? 'Produs'),

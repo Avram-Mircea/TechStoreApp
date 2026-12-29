@@ -25,7 +25,6 @@ class ReviewService {
   static Stream<QuerySnapshot> watchAllPublic() {
     return FirebaseFirestore.instance
         .collectionGroup('reviews')
-        .orderBy('createdAt', descending: true)
         .snapshots();
   }
 
